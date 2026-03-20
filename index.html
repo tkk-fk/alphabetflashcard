@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+<title>アルファベットフラッシュカード</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=BIZ+UDPGothic:wght@400;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#e8f4fd; --ink:#1a2a3a; --card:#ffffff;
+    --accent:#2563eb; --accent2:#10b981;
+    --accent3:#f59e0b; --upper:#2563eb; --lower:#e11d48;
+    --ring:#bfdbfe; --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.1);
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+  html,body{ height:100% }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"BIZ UDPGothic","Noto Sans JP", system-ui, sans-serif;
+  }
+
+  /* 背景デコレーション */
+  body::before{
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(circle at 10% 15%, rgba(37,99,235,.08) 0%, transparent 50%),
+      radial-gradient(circle at 90% 80%, rgba(16,185,129,.08) 0%, transparent 50%);
+  }
+
+  .wrap{ min-height:100dvh; display:grid; grid-template-rows:auto 1fr auto; position:relative; z-index:1 }
+
+  header{ text-align:center; padding:clamp(16px,2.5vw,28px) }
+  h1{
+    margin:0; font-family:'Fredoka One', cursive;
+    font-size:clamp(26px,4vw,44px); letter-spacing:.03em;
+    background: linear-gradient(135deg, var(--upper) 0%, var(--lower) 100%);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+  }
+  .subtitle{ font-size:clamp(13px,2vw,16px); color:#64748b; margin-top:4px }
+
+  .panel{ max-width:980px; margin:0 auto; padding:clamp(12px,2.4vw,28px) }
+  .group{ margin:clamp(8px,1.6vw,18px) 0 }
+  .group h2{
+    margin:.2em 0 .6em; font-size:clamp(15px,2.2vw,20px);
+    color:#334155; font-weight:700;
+  }
+  .group h2 span{ font-size:.8em; opacity:.6; margin-left:.4em }
+
+  .controls{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px }
+  .ctrl-btn{
+    border:2px solid var(--ring); border-radius:14px; background:#fff;
+    padding:.55em 1em; font-weight:800; font-size:clamp(14px,2vw,17px);
+    cursor:pointer; transition:.15s; color:var(--ink);
+  }
+  .ctrl-btn:hover{ background:#f0f9ff; transform:translateY(-1px) }
+  .ctrl-btn.clr-all{ border-color:#fca5a5; color:#dc2626 }
+
+  /* グループボタングリッド */
+  .grid{ display:grid; gap:10px; grid-template-columns:repeat(3,1fr) }
+  @media (min-width:540px){ .grid{ grid-template-columns:repeat(5,1fr) } }
+
+  .btn{
+    border:2px solid var(--ring); border-radius:14px; background:#fff;
+    padding:.7em .5em; font-weight:800; font-size:clamp(14px,2vw,16px);
+    cursor:pointer; transition:.15s; text-align:center; color:var(--ink);
+    line-height:1.3;
+  }
+  .btn .lbl-alpha{ font-family:'Fredoka One', cursive; font-size:1.25em; letter-spacing:.04em; display:block }
+  .btn .lbl-ja{ font-size:.78em; opacity:.65; display:block }
+  .btn:hover{ background:#f0f9ff; transform:translateY(-1px) }
+  .btn.sel{ background:var(--accent); color:#fff; border-color:var(--accent); transform:scale(1.03) }
+
+  /* 出題順・文字種 */
+  .choices{ display:flex; gap:10px; flex-wrap:wrap }
+  .choice{ flex:1 1 100px }
+
+  .btn-case-upper.sel{ background:var(--upper); border-color:var(--upper); color:#fff }
+  .btn-case-lower.sel{ background:var(--lower); border-color:var(--lower); color:#fff }
+  .btn-case-both.sel{ background:linear-gradient(135deg,var(--upper),var(--lower)); border-color:transparent; color:#fff }
+
+  .start{
+    display:block; width:min(400px,92vw); margin:18px auto 0;
+    background:linear-gradient(135deg,var(--upper),var(--accent2));
+    color:#fff; border:none; border-radius:999px;
+    padding:14px 24px; font-size:clamp(20px,3vw,26px);
+    font-family:'Fredoka One', cursive; letter-spacing:.06em;
+    cursor:pointer; box-shadow:0 6px 24px rgba(37,99,235,.35);
+    transition:.2s;
+  }
+  .start:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none }
+  .start:not(:disabled):hover{ transform:translateY(-2px); box-shadow:0 10px 30px rgba(37,99,235,.4) }
+
+  /* === プレイ画面 === */
+  .stage{
+    display:none; height:100dvh; width:100%; background:var(--card);
+    flex-direction:column; align-items:center; justify-content:center;
+    position:relative; overflow:hidden;
+  }
+  .stage.play{ display:flex }
+
+  /* 文字種バッジ */
+  .case-badge{
+    position:absolute; top:20px; left:50%; transform:translateX(-50%);
+    font-size:clamp(11px,2vw,13px); font-weight:700; letter-spacing:.08em;
+    padding:4px 14px; border-radius:999px; opacity:.7;
+  }
+  .case-badge.upper{ background:#dbeafe; color:var(--upper) }
+  .case-badge.lower{ background:#ffe4e6; color:var(--lower) }
+
+  /* カード中央：文字＋よみを縦並び */
+  .card-area{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:clamp(8px,2.5vh,28px);
+    padding-bottom:80px; /* プログレスバー分の余白 */
+  }
+
+  .glyph{
+    font-family:'Fredoka One', cursive;
+    font-size:clamp(100px,26vw,260px); line-height:1.15;
+    user-select:none;
+    transition:opacity .08s;
+  }
+  .glyph.upper{ color:var(--upper) }
+  .glyph.lower{ color:var(--lower) }
+
+  /* もどるボタン */
+  .back-btn{
+    position:absolute; top:16px; left:16px;
+    background:#f1f5f9; color:#475569; border:none; border-radius:999px;
+    padding:8px 18px 8px 14px; font-size:clamp(13px,2vw,15px); font-weight:700;
+    cursor:pointer; display:flex; align-items:center; gap:5px;
+    transition:.15s; z-index:10;
+  }
+  .back-btn:hover{ background:#e2e8f0; transform:translateX(-2px) }
+  .yomi{
+    font-family:"BIZ UDPGothic","Noto Sans JP",sans-serif;
+    font-size:clamp(26px,6vw,64px); font-weight:900; letter-spacing:.06em;
+    opacity:0; pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+    transform:translateY(8px);
+    white-space:nowrap;
+    min-height:1.2em; /* 非表示時もスペース確保してレイアウトがズレない */
+  }
+  .yomi.visible{
+    opacity:1;
+    transform:translateY(0);
+  }
+  .yomi.upper{ color:var(--upper) }
+  .yomi.lower{ color:var(--lower) }
+
+  /* プログレスバー */
+  .progress-wrap{
+    position:absolute; bottom:48px; left:50%; transform:translateX(-50%);
+    width:min(320px,70vw); text-align:center;
+  }
+  .progress-bar{
+    height:6px; border-radius:99px; background:#e2e8f0; overflow:hidden; margin-bottom:8px;
+  }
+  .progress-fill{
+    height:100%; border-radius:99px;
+    background:linear-gradient(90deg,var(--upper),var(--accent2));
+    transition:width .3s ease;
+  }
+  .hint{ font-size:clamp(12px,2.4vw,14px); color:#94a3b8 }
+
+  /* === 完了 === */
+  .done{ text-align:center; padding:24px }
+  .done h3{ font-family:'Fredoka One',cursive; font-size:clamp(24px,4vw,38px); margin:.2em 0 .4em; color:var(--accent) }
+  .row{ display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:16px }
+  .ghost{ background:#f1f5f9; color:var(--ink); border:none; border-radius:999px; padding:12px 22px; font-weight:800; font-size:16px; cursor:pointer }
+  .primary{ background:linear-gradient(135deg,var(--upper),var(--accent2)); color:#fff; border:none; border-radius:999px; padding:12px 22px; font-weight:800; font-size:16px; cursor:pointer; box-shadow:0 4px 14px rgba(37,99,235,.3) }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>アルファベット フラッシュカード</h1>
+    <p class="subtitle">Alphabet Flash Cards</p>
+  </header>
+
+  <section class="panel" id="config">
+
+    <!-- ① グループ選択 -->
+    <div class="group">
+      <h2>グループをえらぶ <span>（複数OK）</span></h2>
+      <div class="controls">
+        <button class="ctrl-btn" id="selectAll">ぜんぶ</button>
+        <button class="ctrl-btn clr-all" id="clearAll">クリア</button>
+      </div>
+      <div class="grid" id="rowGrid">
+        <button class="btn" data-key="AF"><span class="lbl-alpha">A–E</span><span class="lbl-ja">エー〜イー</span></button>
+        <button class="btn" data-key="FK"><span class="lbl-alpha">F–J</span><span class="lbl-ja">エフ〜ジェイ</span></button>
+        <button class="btn" data-key="KP"><span class="lbl-alpha">K–O</span><span class="lbl-ja">ケイ〜オー</span></button>
+        <button class="btn" data-key="PU"><span class="lbl-alpha">P–T</span><span class="lbl-ja">ピー〜ティー</span></button>
+        <button class="btn" data-key="UZ"><span class="lbl-alpha">U–Z</span><span class="lbl-ja">ユー〜ズィー</span></button>
+      </div>
+    </div>
+
+    <!-- ② 文字種 -->
+    <div class="group">
+      <h2>文字のしゅるい</h2>
+      <div class="choices" id="caseRow">
+        <button class="btn choice btn-case-upper sel" data-case="upper">大文字<br><small>ABC</small></button>
+        <button class="btn choice btn-case-lower" data-case="lower">小文字<br><small>abc</small></button>
+        <button class="btn choice btn-case-both" data-case="both">りょうほう<br><small>Aa Bb</small></button>
+      </div>
+    </div>
+
+    <!-- ③ 出題順 -->
+    <div class="group">
+      <h2>出題順</h2>
+      <div class="choices" id="orderRow">
+        <button class="btn choice sel" data-order="seq">じゅんばん</button>
+        <button class="btn choice" data-order="rand">ランダム</button>
+      </div>
+    </div>
+
+    <!-- ④ 読み上げ -->
+    <div class="group">
+      <h2>よみあげ</h2>
+      <div class="choices" id="readRow">
+        <button class="btn choice sel" data-read="off">なし</button>
+        <button class="btn choice" data-read="on">あり</button>
+      </div>
+      <small style="opacity:.6;font-size:13px">「あり」のとき：よみかたが表示されたときに読み上げます。</small>
+    </div>
+
+    <button class="start" id="startBtn" disabled>スタート！</button>
+  </section>
+
+  <section class="stage" id="stage" aria-live="polite">
+    <button class="back-btn" id="backBtn">&#8592; もどる</button>
+    <div class="case-badge" id="caseBadge"></div>
+    <div class="card-area">
+      <div class="glyph" id="glyph"></div>
+      <div class="yomi" id="yomi"></div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+      <div class="hint" id="hintText">タップでよみかたを見る</div>
+    </div>
+  </section>
+
+  <footer class="panel" style="text-align:center;opacity:.5">
+    <small>© 特別支援教材開発研究所</small>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  const rowGrid   = $('rowGrid');
+  const caseRow   = $('caseRow');
+  const orderRow  = $('orderRow');
+  const readRow   = $('readRow');
+  const startBtn  = $('startBtn');
+  const config    = $('config');
+  const stage     = $('stage');
+  let glyph       = $('glyph');
+  let yomi        = $('yomi');
+  let caseBadge   = $('caseBadge');
+  let progressFill= $('progressFill');
+  let hintText    = $('hintText');
+
+  // ===== データ =====
+  const GROUPS = {
+    AF: ['A','B','C','D','E'],
+    FK: ['F','G','H','I','J'],
+    KP: ['K','L','M','N','O'],
+    PU: ['P','Q','R','S','T'],
+    UZ: ['U','V','W','X','Y','Z'],
+  };
+
+  // 英語読み（letter name / TTS用）
+  const EN_NAME = {
+    A:'A',B:'B',C:'C',D:'D',E:'E',F:'F',G:'G',H:'H',I:'I',J:'J',
+    K:'K',L:'L',M:'M',N:'N',O:'O',P:'P',Q:'Q',R:'R',S:'S',T:'T',
+    U:'U',V:'V',W:'W',X:'X',Y:'Y',Z:'Z',
+    a:'A',b:'B',c:'C',d:'D',e:'E',f:'F',g:'G',h:'H',i:'I',j:'J',
+    k:'K',l:'L',m:'M',n:'N',o:'O',p:'P',q:'Q',r:'R',s:'S',t:'T',
+    u:'U',v:'V',w:'W',x:'X',y:'Y',z:'Z',
+  };
+
+  // 読みかな（表示用）
+  const KANA_NAME = {
+    A:'エー', B:'ビー', C:'シー', D:'ディー', E:'イー',
+    F:'エフ', G:'ジー', H:'エイチ', I:'アイ', J:'ジェイ',
+    K:'ケイ', L:'エル', M:'エム', N:'エヌ', O:'オー',
+    P:'ピー', Q:'キュー', R:'アール', S:'エス', T:'ティー',
+    U:'ユー', V:'ブイ', W:'ダブリュー', X:'エックス', Y:'ワイ', Z:'ズィー',
+  };
+
+  // ===== 状態 =====
+  let selectedSet   = new Set();
+  let selectedOrder = [];
+  let caseMode  = 'upper';  // 'upper' | 'lower' | 'both'
+  let order     = 'seq';    // 'seq'   | 'rand'
+  let readMode  = 'off';    // 'on'    | 'off'
+  let deck      = [];
+  let index     = 0;
+  let running   = false;
+  let spokenThisCard = false;
+  let yomiRevealed   = false;   // 読みかな表示済みフラグ
+
+  // ===== ユーティリティ =====
+  const shuffle = arr => {
+    for(let i=arr.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]]=[arr[j],arr[i]];
+    }
+    return arr;
+  };
+
+  const isUpper = c => c === c.toUpperCase() && /[A-Z]/.test(c);
+
+  const updateStartEnabled = () => { startBtn.disabled = selectedSet.size===0; };
+
+  // 優先したい英語音声（高品質なものを上から順に）
+  const PREFERRED_VOICES = [
+    'Google US English',
+    'Samantha',           // macOS / iOS
+    'Karen',              // macOS オーストラリア
+    'Daniel',             // macOS イギリス
+    'Microsoft Zira',     // Windows
+    'Microsoft David',    // Windows
+    'Alex',               // macOS（古め）
+  ];
+  let cachedVoice = null;
+
+  const getBestVoice = () => {
+    if(cachedVoice) return cachedVoice;
+    const voices = window.speechSynthesis.getVoices();
+    for(const name of PREFERRED_VOICES){
+      const v = voices.find(v => v.name === name);
+      if(v){ cachedVoice = v; return v; }
+    }
+    // フォールバック：en-US の最初の音声
+    const fallback = voices.find(v => v.lang.startsWith('en'));
+    cachedVoice = fallback || null;
+    return cachedVoice;
+  };
+
+  const speak = text => {
+    try{
+      if(!text) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(EN_NAME[text] || text);
+      u.lang = 'en-US';
+      u.rate = 0.85;
+      u.pitch = 1.0;
+      const voice = getBestVoice();
+      if(voice) u.voice = voice;
+      speechSynthesis.speak(u);
+    }catch(e){}
+  };
+
+  // 音声リストは非同期で読み込まれる場合があるためキャッシュをリセット
+  window.speechSynthesis.onvoiceschanged = () => { cachedVoice = null; };
+
+  const updateProgress = () => {
+    const pct = deck.length ? Math.round((index / deck.length)*100) : 0;
+    progressFill.style.width = pct + '%';
+    if(hintText) hintText.textContent = `${index + 1} / ${deck.length}`;
+  };
+
+  const showCard = () => {
+    const c = deck[index];
+    const upper = isUpper(c);
+    glyph.textContent = c;
+    glyph.className = 'glyph ' + (upper ? 'upper' : 'lower');
+    caseBadge.textContent = upper ? '大文字' : '小文字';
+    caseBadge.className = 'case-badge ' + (upper ? 'upper' : 'lower');
+    // 読みかなをリセット
+    yomiRevealed = false;
+    yomi.textContent = '';
+    yomi.className = 'yomi ' + (upper ? 'upper' : 'lower');
+    if(hintText) hintText.textContent = `${index + 1} / ${deck.length} 　タップでよみかたを見る`;
+    updateProgress();
+  };
+
+  const showYomi = () => {
+    const c = deck[index];
+    const key = c.toUpperCase();
+    yomi.textContent = KANA_NAME[key] || '';
+    yomi.classList.add('visible');
+    yomiRevealed = true;
+    if(hintText) hintText.textContent = 'もういちどタップでつぎへ';
+    if(readMode === 'on') speak(c);
+  };
+
+  // ===== グループ選択 =====
+  rowGrid.addEventListener('click', e => {
+    const btn = e.target.closest('button.btn'); if(!btn) return;
+    const key = btn.dataset.key;
+    if(selectedSet.has(key)){
+      selectedSet.delete(key);
+      btn.classList.remove('sel');
+      selectedOrder = selectedOrder.filter(k=>k!==key);
+    }else{
+      selectedSet.add(key);
+      btn.classList.add('sel');
+      selectedOrder.push(key);
+    }
+    updateStartEnabled();
+  });
+
+  $('selectAll').addEventListener('click', () => {
+    selectedSet = new Set(Object.keys(GROUPS));
+    selectedOrder = Object.keys(GROUPS);
+    rowGrid.querySelectorAll('.btn').forEach(b=>b.classList.add('sel'));
+    updateStartEnabled();
+  });
+  $('clearAll').addEventListener('click', () => {
+    selectedSet.clear();
+    selectedOrder = [];
+    rowGrid.querySelectorAll('.btn').forEach(b=>b.classList.remove('sel'));
+    updateStartEnabled();
+  });
+
+  // ===== 文字種 =====
+  caseRow.addEventListener('click', e => {
+    const btn = e.target.closest('button.btn'); if(!btn) return;
+    [...caseRow.querySelectorAll('.btn')].forEach(b=>b.classList.remove('sel'));
+    btn.classList.add('sel');
+    caseMode = btn.dataset.case;
+  });
+
+  // ===== 出題順 =====
+  orderRow.addEventListener('click', e => {
+    const btn = e.target.closest('button.btn'); if(!btn) return;
+    [...orderRow.querySelectorAll('.btn')].forEach(b=>b.classList.remove('sel'));
+    btn.classList.add('sel');
+    order = btn.dataset.order;
+  });
+
+  // ===== 読み上げ =====
+  readRow.addEventListener('click', e => {
+    const btn = e.target.closest('button.btn'); if(!btn) return;
+    [...readRow.querySelectorAll('.btn')].forEach(b=>b.classList.remove('sel'));
+    btn.classList.add('sel');
+    readMode = btn.dataset.read;
+  });
+
+  // ===== スタート =====
+  startBtn.addEventListener('click', () => {
+    if(selectedSet.size===0) return;
+
+    const keys = order==='seq' ? selectedOrder.slice() : Array.from(selectedSet);
+    let pool = [];
+    keys.forEach(k => {
+      const upper = GROUPS[k] || [];
+      if(caseMode==='upper'){
+        pool = pool.concat(upper);
+      }else if(caseMode==='lower'){
+        pool = pool.concat(upper.map(c=>c.toLowerCase()));
+      }else{
+        // 両方：大文字 → 小文字の順で追加
+        upper.forEach(c=>{ pool.push(c); pool.push(c.toLowerCase()); });
+      }
+    });
+
+    deck = order==='rand' ? shuffle(pool) : pool;
+    index = 0;
+    running = true;
+    spokenThisCard = false;
+
+    config.style.display = 'none';
+    stage.classList.add('play');
+
+    // DOM参照をリフレッシュ（finish後の再スタートに備える）
+    glyph        = $('glyph')        || glyph;
+    yomi         = $('yomi')         || yomi;
+    caseBadge    = $('caseBadge')    || caseBadge;
+    progressFill = $('progressFill') || progressFill;
+    hintText     = $('hintText')     || hintText;
+
+    showCard();
+
+    // もどるボタン
+    const backBtn = $('backBtn');
+    if(backBtn) backBtn.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      location.reload();
+    });
+  });
+
+  // ===== タップ処理 =====
+  // tap1：読みかなを表示（よみあげ=onなら同時に読み上げ）
+  // tap2：次のカードへ
+  const advanceOrSpeak = () => {
+    if(!running) return;
+    if(!yomiRevealed){
+      showYomi();
+    }else{
+      goNext();
+    }
+  };
+
+  const goNext = () => {
+    index++;
+    if(index < deck.length){
+      window.speechSynthesis?.cancel();
+      yomiRevealed = false;
+      showCard();
+    }else{
+      finish();
+    }
+  };
+
+  stage.addEventListener('pointerdown', advanceOrSpeak);
+
+  // ===== 完了 =====
+  function finish(){
+    running = false;
+    window.speechSynthesis?.cancel();
+    stage.innerHTML = `
+      <div class="done">
+        <div style="font-size:clamp(60px,12vw,130px)">🎉</div>
+        <h3>おしまい！<br><span style="font-size:.75em;color:#10b981">Well done!</span></h3>
+        <p style="margin:.5em 0 1em;color:#475569">ぜんぶで <b>${deck.length}</b> まいのカードをれんしゅうしました。</p>
+        <div class="row">
+          <button class="ghost" id="again">もういっかい</button>
+          <button class="primary" id="back">もどる</button>
+        </div>
+      </div>`;
+
+    document.getElementById('again').onclick = () => {
+      stage.innerHTML = `
+        <button class="back-btn" id="backBtn">&#8592; もどる</button>
+        <div class="case-badge" id="caseBadge"></div>
+        <div class="card-area">
+          <div class="glyph" id="glyph"></div>
+          <div class="yomi" id="yomi"></div>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+          <div class="hint" id="hintText">タップでよみかたを見る</div>
+        </div>`;
+      glyph        = $('glyph');
+      yomi         = $('yomi');
+      caseBadge    = $('caseBadge');
+      progressFill = $('progressFill');
+      hintText     = $('hintText');
+      index = 0;
+      running = true;
+      yomiRevealed = false;
+      spokenThisCard = false;
+      if(order==='rand') shuffle(deck);
+      showCard();
+      const bb = $('backBtn');
+      if(bb) bb.addEventListener('pointerdown', e => { e.stopPropagation(); location.reload(); });
+    };
+    document.getElementById('back').onclick = () => location.reload();
+  }
+})();
+</script>
+</body>
+</html>
